@@ -3,6 +3,14 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.26.1
+
+- `ec2-host`: a stopped instance launched with `associate_public_ip_address = true` no longer plans as a replacement.
+  The provider reads the attribute back from the instance's current public IP, which a stopped instance doesn't
+  have, so a parked host (one that starts on demand) planned `false -> true`, which forces a new instance, on every
+  plan while it was stopped. The attribute is now in `ignore_changes`, like `ami`: it's set at launch, and changing
+  it on purpose takes `terraform apply -replace` on the instance. Upgrading plans no change.
+
 ## v1.26.0
 
 - `deploy-app`, `deploy` and `rotate-secret` tell Watchtower a deployment is `live` as soon as the new version is

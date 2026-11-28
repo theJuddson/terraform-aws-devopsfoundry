@@ -118,8 +118,12 @@ resource "aws_instance" "this" {
   # it back from every attached volume, including the data volume, so without this
   # each apply would strip the data volume's dlm-snapshot tag and silently stop
   # its snapshots.
+  # associate_public_ip_address is read back from the instance's current public
+  # IP, which a stopped instance doesn't have: a parked host with a public IP
+  # would plan as a replacement (false -> true, ForceNew) every time it's stopped.
+  # It's only set at launch anyway; change it on purpose with `-replace`.
   lifecycle {
-    ignore_changes = [ami, volume_tags]
+    ignore_changes = [ami, volume_tags, associate_public_ip_address]
   }
 }
 
