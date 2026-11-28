@@ -3,6 +3,14 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.26.0
+
+- `deploy-app`, `deploy` and `rotate-secret` tell Watchtower a deployment is `live` as soon as the new version is
+  up and checked: `VERIFY_SCRIPT` passed or the health check answered 200, the CloudFront invalidation completed,
+  or the rotation finished. Clients that hold off while a deploy runs (`wait?until=live`, Watchtower v0.21.0)
+  carry on then, instead of after the settle (2 to 15 minutes) or, for a target that never settles, the window's
+  expiry. The window still closes after the settle, as before. A Watchtower without `live` gets a warning only.
+
 ## v1.25.1
 
 - CI runs its checks as parallel jobs: the module checks in 3 shards, the `bin/` script tests in 6, and the

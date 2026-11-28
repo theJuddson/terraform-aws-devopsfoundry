@@ -129,6 +129,20 @@ df_wt_ensure() {
   (( $(df_wt_remaining) >= $1 )) || df_wt_extend "$1" "$2"
 }
 
+# Tells Watchtower the new version is up and passed its checks, so clients waiting on
+# the window until live (wait?until=live, Watchtower v0.21.0 and later) carry on now
+# instead of after the settle. The window stays open. Usage: df_wt_live <note>
+df_wt_live() {
+  df_wt_active || return 0
+  if df_wt_call POST "/$DF_WT_ID/live" "$(jq -cn --arg n "${1:0:500}" '{note: $n}')"; then
+    info "Watchtower: $DF_WT_TARGET is live; clients waiting until live can carry on"
+  elif [[ "$DF_WT_CODE" == 404 || "$DF_WT_CODE" == 405 ]]; then
+    warn "Watchtower: the collector does not take live (v0.21.0 adds it); clients waiting on the window carry on when it closes"
+  else
+    warn "Watchtower: could not say $DF_WT_TARGET is live ($DF_WT_ERR)"
+  fi
+}
+
 # Polls /settled every DF_WT_POLL_SECONDS (15) until the target is back to normal,
 # extending the window by the estimate when its deadline is under a minute away, for
 # at most WATCHTOWER_SETTLE_TIMEOUT seconds (default twice the estimate). Sets

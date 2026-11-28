@@ -173,6 +173,7 @@ if df_wt_active; then
   step "Waiting for the CloudFront invalidation to complete"
   if aws cloudfront wait invalidation-completed --distribution-id "$DIST" --id "$INV_ID"; then
     pass "Invalidation complete"
+    df_wt_live "${VERSION:-manual} served by CloudFront"
   else
     warn "Could not confirm invalidation $INV_ID completed; checking whether $DOMAIN settled anyway"
   fi

@@ -46,6 +46,7 @@ case \"\$method \$url\" in
     n=\$(val polls 0); echo \$((n + 1)) > '$TMP/polls'
     s=false; (( n >= \$(val unsettled 0) )) && s=true
     body=\"{\\\"settled\\\":\$s,\\\"normal_for_seconds\\\":60,\\\"settle_window_seconds\\\":60,\\\"deadline_ms\\\":\$(ms \$(val settled-in 3600)),\\\"state\\\":\\\"running\\\",\\\"reasons\\\":[\\\"probe home is failing\\\"]}\" ;;
+  'POST '*/live) if [[ -f '$TMP/no-live' ]]; then code=404; body='404 page not found'; else body='{\"state\":\"running\",\"live_ms\":1}'; fi ;;
   'POST '*/done) body='{\"state\":\"done\"}' ;;
   *) code=404; body='{\"error\":\"not found\"}' ;;
 esac
@@ -82,6 +83,7 @@ START='^curl .*-X POST .*/api/v1/deployments$'
 EXTEND='^curl .*-X POST .*/api/v1/deployments/dep1/extend$'
 SETTLED='^curl .*-X GET .*/api/v1/deployments/dep1/settled$'
 DONE='^curl .*-X POST .*/api/v1/deployments/dep1/done$'
+LIVE='^curl .*-X POST .*/api/v1/deployments/dep1/live$'
 
 no_token_in_argv() {
   assert_not_called "$TOKEN"
@@ -116,7 +118,10 @@ t_deploy_app_starts_extends_waits_for_settled_then_closes_in_order() {
   assert_before "$START" "$EXTEND"
   assert_called '"seconds":600'
   assert_before "$EXTEND" '^aws ecs update-service'
-  assert_before '^aws ecs describe-services' "$SETTLED"
+  assert_before '^aws ecs describe-services' "$LIVE"
+  assert_count "$LIVE" 1
+  assert_called '"note":"git-abc1234 answers 200 at '
+  assert_before "$LIVE" "$SETTLED"
   assert_count "$SETTLED" 3
   assert_before "$SETTLED" "$DONE"
   assert_count "$DONE" 1
@@ -146,6 +151,14 @@ t_a_target_that_does_not_settle_is_left_open_for_watchtower_to_report() {
   assert_contains "$OUT" "not settled after 0 s: probe home is failing"
   assert_contains "$OUT" "leaving deployment"
   assert_count "$DONE" 0
+}
+
+t_a_collector_without_live_only_warns() {
+  wt_app "$WT_ENV"
+  touch "$TMP/no-live"
+  deploy_app || fail "deploy-app must succeed: $OUT"
+  assert_contains "$OUT" "does not take live"
+  assert_count "$DONE" 1
 }
 
 t_a_die_closes_the_window_as_failed_with_the_error() {
@@ -213,7 +226,8 @@ t_a_static_deploy_waits_for_the_invalidation_then_closes() {
   assert_before "$START" '^aws s3 '
   assert_called '^aws cloudfront wait invalidation-completed --distribution-id E123 --id I1$'
   assert_before 'create-invalidation' 'wait invalidation-completed'
-  assert_before 'wait invalidation-completed' "$SETTLED"
+  assert_before 'wait invalidation-completed' "$LIVE"
+  assert_before "$LIVE" "$SETTLED"
   assert_before "$SETTLED" "$DONE"
   assert_called '"outcome":"succeeded"'
   no_token_in_argv
@@ -242,7 +256,8 @@ t_rotate_secret_covers_publish_roll_and_retire_with_one_window() {
   assert_before "$START" 'strategy=ROTATE'
   assert_before 'strategy=ROTATE' '^aws ecs update-service'
   assert_before '^aws ecs update-service' 'strategy=SET'
-  assert_before 'strategy=SET' "$DONE"
+  assert_before 'strategy=SET' "$LIVE"
+  assert_before "$LIVE" "$DONE"
   assert_count "$DONE" 1
   assert_called '"outcome":"succeeded"'
   no_token_in_argv
