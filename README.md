@@ -26,8 +26,8 @@ or straight from git, over HTTPS or SSH, pinned to a release tag (the newest is 
 [Releases page](https://github.com/theJuddson/terraform-aws-devopsfoundry/releases)):
 
 ```hcl
-source = "git::https://github.com/theJuddson/terraform-aws-devopsfoundry//modules/object-store?ref=v1.25.1"
-source = "git::ssh://git@github.com/theJuddson/terraform-aws-devopsfoundry//modules/object-store?ref=v1.25.1"
+source = "git::https://github.com/theJuddson/terraform-aws-devopsfoundry//modules/object-store?ref=v1.26.0"
+source = "git::ssh://git@github.com/theJuddson/terraform-aws-devopsfoundry//modules/object-store?ref=v1.26.0"
 ```
 
 Each module's README lists its inputs and outputs, and the building blocks have a runnable example under
@@ -140,7 +140,7 @@ reset the domain to Namecheap's default DNS.
 
    ```hcl
    module "namecheap_gateway" {
-     source     = "git::https://github.com/theJuddson/terraform-aws-devopsfoundry.git//modules/namecheap-gateway?ref=v1.25.1"
+     source     = "git::https://github.com/theJuddson/terraform-aws-devopsfoundry.git//modules/namecheap-gateway?ref=v1.26.0"
      subnet_ids = ["subnet-private-a", "subnet-private-b"] # routed through the NAT
      client_ip  = "203.0.113.10"                           # the NAT's Elastic IP
      api_user   = "your_namecheap_username"
@@ -160,7 +160,7 @@ to Namecheap's default DNS. The function costs nothing at rest; the NAT is whate
 
 ```bash
 bin/preflight                                   # check toolchain + AWS + Namecheap + IP whitelist
-bin/new-site example.com --config ../MySite/.devopsfoundry --module-ref v1.25.1 --build-dir dist
+bin/new-site example.com --config ../MySite/.devopsfoundry --module-ref v1.26.0 --build-dir dist
                                                 # scaffold + two-phase provision
 bin/deploy --config ../MySite/.devopsfoundry    # build (optional) + sync + invalidate
 bin/destroy-site --config ../MySite/.devopsfoundry   # tear down; reverts NS to default
@@ -207,9 +207,9 @@ no Namecheap settings (`bin/preflight --existing-zone` skips those checks).
 
 ```bash
 bin/new-site example.com --existing-zone example.com \
-  --config ../MySite/.devopsfoundry --module-ref v1.25.1 --build-dir dist        # apex and www
+  --config ../MySite/.devopsfoundry --module-ref v1.26.0 --build-dir dist        # apex and www
 bin/new-site blog.example.com --existing-zone example.com \
-  --config ../Blog/.devopsfoundry --module-ref v1.25.1 --build-dir dist          # a subdomain, no www
+  --config ../Blog/.devopsfoundry --module-ref v1.26.0 --build-dir dist          # a subdomain, no www
 bin/new-site example.com --existing-zone --config ../MySite/.devopsfoundry ...   # list the zones that fit; choose one
 ```
 
@@ -356,7 +356,7 @@ serving and `--enable-email` are refused in this mode, and `destroy-app` removes
 
 ```bash
 bin/new-app example.com --subdomain app --existing-zone example.com \
-  --config ../MyApp/.devopsfoundry --enable-db --shared-platform other-app-com --module-ref v1.25.1
+  --config ../MyApp/.devopsfoundry --enable-db --shared-platform other-app-com --module-ref v1.26.0
 ```
 
 #### App-owned state
@@ -410,7 +410,12 @@ WATCHTOWER_SETTLE_TIMEOUT=600      # seconds to wait for settled (default twice 
   deploys without a window rather than take over the other one.
 - `deploy-app` and `rotate-secret` extend the window before rolling the service when less than 10 minutes are left,
   since ECS can take that long to stabilize. `deploy` waits for the CloudFront invalidation to complete.
-- After the health check or `VERIFY_SCRIPT`, the script polls Watchtower every 15 seconds until the target is back
+- As soon as the new version is up and checked (`VERIFY_SCRIPT` passed or the health check answered 200; for
+  `deploy`, the CloudFront invalidation completed; for `rotate-secret`, the rotation finished), the script tells
+  Watchtower it is `live`. Clients waiting on the window with `wait?until=live` carry on then, not after the
+  settle. The window stays open, so alerts are still held. Watchtower before v0.21.0 doesn't take `live`; the
+  script warns and the clients carry on when the window closes, as before.
+- Then the script polls Watchtower every 15 seconds until the target is back
   to normal, extending the window by the estimate when it is about to end, then closes it as `succeeded`, saying
   whether it settled and why not. An ECS rollback closes it as `rolled-back`; any other failure as `failed`, with
   the error.

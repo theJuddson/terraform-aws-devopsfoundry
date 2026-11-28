@@ -140,6 +140,7 @@ if [[ -n "${VERIFY_SCRIPT:-}" ]]; then
     warn "previous git-<sha> tag, or fix forward."
     die "Verification FAILED at $SERVICE_URL"
   fi
+  df_wt_live "git-$SHA verified by $VERIFY_SCRIPT"
 else
   step "Health check"
   CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "${SERVICE_URL}${HEALTH_PATH}" || echo 000)
@@ -147,6 +148,7 @@ else
     pass "Health: 200"
     warn "Only $HEALTH_PATH was checked — that proves the process is listening, not that"
     warn "the app works. Set VERIFY_SCRIPT in app.env to assert real behaviour."
+    df_wt_live "git-$SHA answers 200 at $HEALTH_PATH"
   else
     warn "Health returned $CODE at ${SERVICE_URL}${HEALTH_PATH} (DNS may still be propagating)"
   fi
