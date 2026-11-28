@@ -87,7 +87,7 @@ No modules.
 | subnet\_id | Subnet for the instance. The data volume is made in the same availability zone. | `string` | n/a | yes |
 | ami\_id | AMI ID. Null uses the latest image named by `ami_ssm_parameter`. | `string` | `null` | no |
 | ami\_ssm\_parameter | Public SSM parameter holding the default AMI ID. | `string` | `"/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"` | no |
-| associate\_public\_ip\_address | Give the instance a public IPv4 address (for outbound traffic without a NAT gateway). Inbound stays closed. | `bool` | `false` | no |
+| associate\_public\_ip\_address | Give the instance a public IPv4 address (for outbound traffic without a NAT gateway). Inbound stays closed. Set at launch: changing it later takes `terraform apply -replace` on the instance. | `bool` | `false` | no |
 | data\_device\_name | Device name for the data volume. On Nitro instances it appears as an NVMe device; mount it by filesystem label or UUID. | `string` | `"/dev/sdf"` | no |
 | data\_volume\_final\_snapshot | Take a snapshot when Terraform deletes the data volume. | `bool` | `true` | no |
 | data\_volume\_iops | gp3 IOPS for the data volume (3000 is included in the price). | `number` | `3000` | no |

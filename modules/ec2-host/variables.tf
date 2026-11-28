@@ -27,7 +27,7 @@ variable "ami_ssm_parameter" {
 }
 
 variable "associate_public_ip_address" {
-  description = "Give the instance a public IPv4 address (for outbound traffic without a NAT gateway). Inbound stays closed."
+  description = "Give the instance a public IPv4 address (for outbound traffic without a NAT gateway). Inbound stays closed. Set at launch: changing it later takes `terraform apply -replace` on the instance."
   type        = bool
   default     = false
 }
