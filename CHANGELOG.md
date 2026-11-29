@@ -3,7 +3,7 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
-## Unreleased
+## v1.27.0
 
 - `watchtower`: `aliases`, other names the collector answers on, such as its old name while it moves to a new
   `hostname`. Each gets a certificate (Watchtower's `--acme-alias`, which needs a release that has it) and, with
