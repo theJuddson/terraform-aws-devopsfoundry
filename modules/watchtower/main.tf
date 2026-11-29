@@ -16,6 +16,7 @@ locals {
   flags = join(" ", compact([
     "--origin ${local.url}",
     "--acme-domain ${var.hostname}",
+    length(var.aliases) > 0 ? "--acme-alias ${join(",", var.aliases)}" : "",
     var.acme_email != "" ? "--acme-email ${var.acme_email}" : "",
     var.acme_directory != "" ? "--acme-directory ${var.acme_directory}" : "",
     "--retention ${var.retention_hours}h",
@@ -167,6 +168,25 @@ resource "aws_route53_record" "this" {
   type    = "A"
   ttl     = 300
   records = [aws_eip.this.public_ip]
+}
+
+# The aliases' records, at the same fixed address. Kept apart from the
+# hostname's, so a name can move from one to the other in state without being
+# deleted and made again.
+resource "aws_route53_record" "alias" {
+  for_each = var.zone_id == null ? toset([]) : toset(var.aliases)
+  zone_id  = var.zone_id
+  name     = each.value
+  type     = "A"
+  ttl      = 300
+  records  = [aws_eip.this.public_ip]
+
+  lifecycle {
+    precondition {
+      condition     = !contains(var.aliases, var.hostname)
+      error_message = "An alias can't be the hostname itself."
+    }
+  }
 }
 
 # Down while its instance passes status checks: the host's watchtower-health
