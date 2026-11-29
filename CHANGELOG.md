@@ -3,6 +3,17 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.27.0
+
+- `watchtower`: `aliases`, other names the collector answers on, such as its old name while it moves to a new
+  `hostname`. Each gets a certificate (Watchtower's `--acme-alias`, which needs a release that has it) and, with
+  `zone_id`, an A record of its own at the same fixed address. To move to a new name without the old record
+  ever being deleted, set the new `hostname` and add the old name to `aliases` in one change, and before applying
+  it run `terraform state mv '<module>.aws_route53_record.this[0]' '<module>.aws_route53_record.alias["<old name>"]'`.
+  The plan then leaves the old record as it is and creates only the new name's. A `moved` block can't express
+  this, because `this[0]` stays declared for the new name. Without `aliases` nothing changes: upgrading plans no
+  change.
+
 ## v1.26.1
 
 - `ec2-host`: a stopped instance launched with `associate_public_ip_address = true` no longer plans as a replacement.

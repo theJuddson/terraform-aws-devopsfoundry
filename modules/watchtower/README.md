@@ -121,6 +121,7 @@ Browsers won't trust the staging certificate.
 | [aws_cloudwatch_metric_alarm.health](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_eip.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip) | resource |
 | [aws_eip_association.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip_association) | resource |
+| [aws_route53_record.alias](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_route53_record.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_ssm_parameter.rules](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_vpc_security_group_ingress_rule.https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
@@ -139,6 +140,7 @@ Browsers won't trust the staging certificate.
 | subnet\_id | A public subnet: people, agents and the ACME CA reach the collector on 443. | `string` | n/a | yes |
 | acme\_directory | ACME directory URL. Empty for Let's Encrypt production; use `https://acme-staging-v02.api.letsencrypt.org/directory` for a test deployment. | `string` | `""` | no |
 | acme\_email | Contact address given to Let's Encrypt (optional). | `string` | `""` | no |
+| aliases | Other names the collector answers on, such as its old name while it moves to a new `hostname`. Each gets a certificate and, with `zone_id`, an A record; agents and API clients keep working there, and a browser opening a page there is sent to `hostname`. Needs a Watchtower release with `--acme-alias`. To move to a new name without the old record ever being deleted: set the new `hostname` and put the old name here in one change, and before applying it run `terraform state mv` from `aws_route53_record.this[0]` to `aws_route53_record.alias["<old name>"]` (under the module's address). A `moved` block can't do this, since `this[0]` stays declared for the new name. | `list(string)` | `[]` | no |
 | ami\_ssm\_parameter | Public SSM parameter holding the AMI. Amazon Linux 2023 is what the user data is written for. | `string` | `"/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"` | no |
 | data\_volume\_size\_gib | Data volume for the TSDB, its rollups and the auth database. It outlives the instance. | `number` | `40` | no |
 | extra\_flags | More collector flags, each one word such as "--orgs" or "--org-max-sources=100". They go on the collector's command line as given. | `list(string)` | `[]` | no |
@@ -160,6 +162,7 @@ Browsers won't trust the staging certificate.
 
 | Name | Description |
 | ---- | ----------- |
+| aliases | The other names the collector answers on (`aliases`). |
 | collector\_flags | The flags the collector runs with (no secrets: mail goes through the instance role). |
 | data\_volume\_id | The data volume that outlives the instance. |
 | deploy\_token\_command | Run on your machine to mint a deploy token on the collector (over SSM) and store it as a SecureString, for `WATCHTOWER_TOKEN_PARAMETER`. Replace `<name>` and `<parameter>`; the token never reaches a command line or the terminal. |

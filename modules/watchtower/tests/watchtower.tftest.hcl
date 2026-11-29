@@ -69,8 +69,13 @@ run "defaults" {
       && strcontains(output.collector_flags, "--retention 72h")
       && !strcontains(output.collector_flags, "--ses-region")
       && !strcontains(output.collector_flags, "--rules")
+      && !strcontains(output.collector_flags, "--acme-alias")
     && !strcontains(output.collector_flags, "--acme-directory"))
-    error_message = "Default flags: ACME for the hostname, no mail, no rules, production CA."
+    error_message = "Default flags: ACME for the hostname, no aliases, no mail, no rules, production CA."
+  }
+  assert {
+    condition     = length(aws_route53_record.alias) == 0 && length(output.aliases) == 0
+    error_message = "No aliases by default."
   }
 }
 
@@ -315,4 +320,55 @@ run "health_check_accepts_the_staging_certificate" {
     condition     = strcontains(local.user_data, "curl -fsS --insecure --max-time 10")
     error_message = "A test deployment's staging certificate isn't trusted, so its check skips verification."
   }
+}
+
+# A collector moving to a new name answers on the old one too: one flag, and an A record for each alias at
+# the same fixed address, apart from the hostname's record.
+run "aliases" {
+  command = plan
+
+  variables {
+    hostname = "watchtower.example.com"
+    aliases  = ["watch.example.com", "old.example.com"]
+    zone_id  = "Z0EXAMPLE"
+  }
+
+  assert {
+    condition     = strcontains(output.collector_flags, "--acme-domain watchtower.example.com --acme-alias watch.example.com,old.example.com")
+    error_message = "The aliases reach the collector as one --acme-alias flag."
+  }
+  assert {
+    condition = (aws_route53_record.this[0].name == "watchtower.example.com"
+      && aws_route53_record.alias["watch.example.com"].records == toset(["203.0.113.10"])
+    && aws_route53_record.alias["old.example.com"].name == "old.example.com")
+    error_message = "Each alias has its own A record at the fixed address."
+  }
+}
+
+run "aliases_without_a_zone_make_no_records" {
+  command = plan
+  variables {
+    aliases = ["old.example.com"]
+  }
+  assert {
+    condition     = length(aws_route53_record.alias) == 0 && strcontains(output.collector_flags, "--acme-alias old.example.com")
+    error_message = "Without zone_id the aliases still reach the collector, and DNS is left to the caller."
+  }
+}
+
+run "an_alias_must_be_a_dns_name" {
+  command = plan
+  variables {
+    aliases = ["Watch.Example.com"]
+  }
+  expect_failures = [var.aliases]
+}
+
+run "an_alias_is_not_the_hostname" {
+  command = plan
+  variables {
+    aliases = ["watch.example.com"]
+    zone_id = "Z0EXAMPLE"
+  }
+  expect_failures = [aws_route53_record.alias]
 }

@@ -13,6 +13,17 @@ variable "hostname" {
   type        = string
 }
 
+variable "aliases" {
+  description = "Other names the collector answers on, such as its old name while it moves to a new `hostname`. Each gets a certificate and, with `zone_id`, an A record; agents and API clients keep working there, and a browser opening a page there is sent to `hostname`. Needs a Watchtower release with `--acme-alias`. To move to a new name without the old record ever being deleted: set the new `hostname` and put the old name here in one change, and before applying it run `terraform state mv` from `aws_route53_record.this[0]` to `aws_route53_record.alias[\"<old name>\"]` (under the module's address). A `moved` block can't do this, since `this[0]` stays declared for the new name."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.aliases : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", a))]) && length(distinct(var.aliases)) == length(var.aliases)
+    error_message = "aliases must be distinct lower-case DNS names, such as old.example.com."
+  }
+}
+
 variable "zone_id" {
   description = "Route53 zone to put the hostname's A record in. Null leaves DNS to you: point the name at the `public_ip` output."
   type        = string
