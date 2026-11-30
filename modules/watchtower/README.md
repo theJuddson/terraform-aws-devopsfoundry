@@ -32,6 +32,7 @@ module "watchtower" {
   the first boot finishes, or the certificate request fails until it does.
 - An SSM parameter holding the rules, when there are any.
 - With `health_alarm_actions`, a CloudWatch alarm on the collector's own health check.
+- With `rules_alarm_actions`, a CloudWatch alarm for rules that are not in place.
 - An instance role with SSM, plus `s3:GetObject` on the one release object when `release_url` is `s3://`, and
   `ses:SendEmail` as `mail_from` only, on `ses_identity_arn`, when mail is on, and `cloudwatch:PutMetricData`
   in the `Watchtower` namespace only, with the health alarm. No SMTP password exists anywhere.
@@ -62,14 +63,28 @@ after v0.28.0):
 - **Accepted:** they are installed and the collector restarts, as without it.
 - **Refused, or the check crashes or takes over 30 seconds:** the collector keeps running on the current rules.
   `watchtower-rules.service` fails, and its log gives the reason every minute until the rules are fixed. **The apply
-  has already succeeded by then,** so after a rules change look for `watchtower rules changed` in
-  `journalctl -u watchtower-rules`.
+  has already succeeded by then,** so set `rules_alarm_actions` (below) to hear of it, or after a rules change look
+  for `watchtower rules changed` in `journalctl -u watchtower-rules`.
 - **A release that can't check:** it says so in the log and installs them unchecked.
 
 A new instance has no earlier rules to keep, so its first rules are installed unchecked, and the collector doesn't
 start if it refuses them. That includes the replacement for a release or module change, so check the rules before
 you apply one. With rules set, turning `check_rules` on or off replaces the instance once. Turn it on together
 with a release upgrade to have one replacement, not two.
+
+With `rules_alarm_actions` (SNS topic ARNs), each run of the rules script, once a minute, puts 1 in the `Watchtower`
+namespace's `RulesCurrent` metric when the parameter's rules are in place, else 0. A CloudWatch alarm
+(`rules_alarm_arn`) notifies the topics after 10 minutes without a 1, and again when they are in place:
+
+- **What it catches:** refused rules (with `check_rules`; without it, bad rules are installed, so this reports 1
+  while the collector is down), a parameter the host can't read, and a timer that stopped or a script that hangs,
+  since no data counts too. So does a host that is down, which the health alarm tells you as well.
+- **What it doesn't:** rules that are valid but wrong, such as a group that doesn't exist. Nor a new instance's first
+  rules, which aren't checked; if the collector refuses those, only the health alarm says so.
+- **When you turn it on,** it may fire once before the first report arrives, then recover. Replacing the instance
+  later fires it only if that takes 10 minutes or more.
+
+The metric and the alarm are billed. With rules set, turning it on or off replaces the instance once.
 
 `rules_in_user_data = true` keeps the pre-v1.25.0 user data, for an upgrade that must plan no change.
 
@@ -135,6 +150,7 @@ Browsers won't trust the staging certificate.
 | Name | Type |
 | ---- | ---- |
 | [aws_cloudwatch_metric_alarm.health](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
+| [aws_cloudwatch_metric_alarm.rules](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm) | resource |
 | [aws_eip.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip) | resource |
 | [aws_eip_association.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip_association) | resource |
 | [aws_route53_record.alias](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
@@ -167,6 +183,7 @@ Browsers won't trust the staging certificate.
 | kms\_key\_arn | Customer managed key for the volumes. Null uses the account's default EBS key. | `string` | `null` | no |
 | mail\_from | From address for sign-in links, invites and alarm email, sent through SES with the instance role. Null sends no email: invites are then printed links only. | `string` | `null` | no |
 | retention\_hours | How long raw 1 s samples are kept. The minute (90 days) and hour (2 years) tiers are fixed. | `number` | `72` | no |
+| rules\_alarm\_actions | SNS topic ARNs to notify when, for 10 minutes, the host hasn't reported that the rules in the SSM parameter are in place, and when it does again: it refused them (needs `check_rules`), couldn't read them, or isn't reporting. Non-empty turns on a per-minute metric from the host and a CloudWatch alarm on it (both billed). With rules set, turning it on or off changes user data, so it replaces the instance once. Ignored without `rules_yaml` or with `rules_in_user_data`. | `list(string)` | `[]` | no |
 | rules\_in\_user\_data | Puts the rules in user data as before v1.25.0, so every rules change replaces the instance, and leaves the users' ids to chance. Only for an upgrade that must plan no change; the one replacement the default makes moves to the fixed ids. | `bool` | `false` | no |
 | rules\_yaml | Alarm rules and probes, as Watchtower's YAML. Empty for none. They reach the host through an SSM parameter, and a change restarts the collector within a minute; it doesn't replace the instance. Gzipped, they must fit 4 KB. | `string` | `""` | no |
 | ses\_identity\_arn | ARN of the verified SES identity (domain or address) `mail_from` belongs to; the role may send as that identity only. Required with `mail_from`. | `string` | `null` | no |
@@ -188,6 +205,7 @@ Browsers won't trust the staging certificate.
 | instance\_id | The collector's instance. |
 | public\_ip | The fixed public address. Point `hostname` at it when `zone_id` is null. |
 | role\_name | The instance role, to attach more policies to. |
+| rules\_alarm\_arn | The alarm for rules that are not in place, when `rules_alarm_actions` is set and there are rules for it to watch. |
 | security\_group\_id | The collector's security group (443 in, from `ingress_cidr_blocks`). |
 | ssm\_session\_command | Opens a shell on the collector, for `watchtower admin` commands. |
 | url | The collector's URL: the dashboard for people, and the collector address for agents. |

@@ -227,6 +227,93 @@ run "check_rules_asks_the_collector_before_installing" {
   }
 }
 
+run "rules_alarm_is_off_by_default" {
+  command = plan
+
+  variables {
+    rules_yaml  = "rules: []\n"
+    check_rules = true
+  }
+
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.rules) == 0 && output.rules_alarm_arn == null
+      && !strcontains(local.user_data, "RulesCurrent")
+      && strcontains(local.user_data, "trap 'rm -f \"$new\"' EXIT")
+    && !contains([for s in data.aws_iam_policy_document.host.statement : s.sid], "PutTheHealthMetric"))
+    error_message = "Without rules_alarm_actions there is no metric, alarm or permission (the metric and alarm are billed)."
+  }
+}
+
+# tests/cli/test_watchtower_rules.sh checks what the script reports.
+run "rules_alarm_fires_when_the_rules_are_not_in_place" {
+  command = plan
+
+  variables {
+    rules_yaml          = "rules: []\n"
+    check_rules         = true
+    rules_alarm_actions = ["arn:aws:sns:us-east-1:111111111111:ops"]
+  }
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.rules[0].namespace == "Watchtower"
+      && aws_cloudwatch_metric_alarm.rules[0].metric_name == "RulesCurrent"
+      && aws_cloudwatch_metric_alarm.rules[0].dimensions["Collector"] == "demo-watchtower"
+      && aws_cloudwatch_metric_alarm.rules[0].statistic == "Maximum"
+      && aws_cloudwatch_metric_alarm.rules[0].comparison_operator == "LessThanThreshold"
+      && aws_cloudwatch_metric_alarm.rules[0].threshold == 1
+      && aws_cloudwatch_metric_alarm.rules[0].period == 60
+    && aws_cloudwatch_metric_alarm.rules[0].evaluation_periods == 10)
+    error_message = "The alarm fires after 10 minutes with no report that the rules are in place."
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.rules[0].treat_missing_data == "breaching"
+    error_message = "A timer that stopped or a script that hangs reports nothing, which must not look like success."
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.rules[0].alarm_actions == toset(["arn:aws:sns:us-east-1:111111111111:ops"])
+    && aws_cloudwatch_metric_alarm.rules[0].ok_actions == toset(["arn:aws:sns:us-east-1:111111111111:ops"]))
+    error_message = "The topics hear when the rules stop matching and when they match again."
+  }
+  assert {
+    condition = (strcontains(local.user_data, "--metric-name RulesCurrent --dimensions \"Collector=demo-watchtower\"")
+    && !strcontains(local.user_data, "watchtower-health"))
+    error_message = "The host reports under the name the alarm watches, without the health alarm's timer."
+  }
+  assert {
+    condition = anytrue([for c in one([for s in data.aws_iam_policy_document.host.statement : s.condition if s.sid == "PutTheHealthMetric"]) :
+    c.variable == "cloudwatch:namespace" && contains(c.values, "Watchtower")])
+    error_message = "The host may put the metric, in the Watchtower namespace only."
+  }
+}
+
+run "rules_alarm_needs_rules" {
+  command = plan
+
+  variables {
+    rules_alarm_actions = ["arn:aws:sns:us-east-1:111111111111:ops"]
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.rules) == 0 && !strcontains(local.user_data, "RulesCurrent")
+    error_message = "With no rules nothing reports, so an alarm would always fire."
+  }
+}
+
+run "rules_alarm_is_ignored_with_rules_in_user_data" {
+  command = plan
+
+  variables {
+    rules_yaml          = "rules: []\n"
+    rules_in_user_data  = true
+    rules_alarm_actions = ["arn:aws:sns:us-east-1:111111111111:ops"]
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.rules) == 0 && !strcontains(local.user_data, "RulesCurrent")
+    error_message = "With the rules in user data there is no timer to report, so an alarm would always fire."
+  }
+}
+
 run "the_kept_volume_belongs_to_the_same_ids_on_every_instance" {
   command = plan
 

@@ -3,6 +3,17 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.29.0
+
+- `watchtower`: `rules_alarm_actions` (SNS topic ARNs, off by default) tells you when the host isn't running the rules
+  you applied. With `check_rules`, the host keeps its current rules when the collector refuses new ones, but the apply
+  had already succeeded and only the host's log said so. The host's rules timer now puts a `Watchtower/RulesCurrent`
+  metric every minute, 1 when the parameter's rules are in place and 0 when they were refused or couldn't be read. A
+  CloudWatch alarm (`rules_alarm_arn`) notifies the topics after 10 minutes without a 1, and when they are in place
+  again. No data counts too, so a stopped timer, a script that hangs or a host that is down also fires it. It may fire
+  once when you first turn it on. The metric and the alarm are billed, and with rules set, turning it on or off
+  replaces the instance once. Without it nothing changes: upgrading plans no change.
+
 ## v1.28.0
 
 - `watchtower`: `check_rules` (off by default) has the host check changed rules with the collector before it

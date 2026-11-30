@@ -84,7 +84,22 @@ cat > /usr/local/sbin/watchtower-rules <<'EOF'
 #!/bin/bash
 set -euo pipefail
 new=$(mktemp)
+%{ if rules_alarm ~}
+# However this ends, report it: 1 when the parameter's rules are in place, else
+# 0. A run that hangs or is killed reports nothing, and the alarm counts that.
+finish() {
+  local status=$? value=0
+  rm -f "$new"
+  if [ "$status" -eq 0 ]; then value=1; fi
+  timeout 30 aws cloudwatch put-metric-data --region "${region}" --namespace Watchtower \
+    --metric-name RulesCurrent --dimensions "Collector=${source}" --value "$value" ||
+    echo "could not report RulesCurrent=$value to CloudWatch" >&2
+  exit "$status"
+}
+trap finish EXIT
+%{ else ~}
 trap 'rm -f "$new"' EXIT
+%{ endif ~}
 aws ssm get-parameter --region "${region}" --name "${rules_parameter}" \
   --query Parameter.Value --output text | base64 -d | gunzip > "$new"
 cmp -s "$new" /etc/watchtower/rules.yaml && exit 0

@@ -71,6 +71,12 @@ variable "check_rules" {
   default     = false
 }
 
+variable "rules_alarm_actions" {
+  description = "SNS topic ARNs to notify when, for 10 minutes, the host hasn't reported that the rules in the SSM parameter are in place, and when it does again: it refused them (needs `check_rules`), couldn't read them, or isn't reporting. Non-empty turns on a per-minute metric from the host and a CloudWatch alarm on it (both billed). With rules set, turning it on or off changes user data, so it replaces the instance once. Ignored without `rules_yaml` or with `rules_in_user_data`."
+  type        = list(string)
+  default     = []
+}
+
 variable "health_alarm_actions" {
   description = "SNS topic ARNs to notify when the collector stops answering `/healthz` for 5 minutes, and when it recovers. Non-empty turns on a per-minute health metric from the host and a CloudWatch alarm on it (both billed). Turning it on or off changes user data, so it replaces the instance once. Ignored with `rules_in_user_data`."
   type        = list(string)
