@@ -53,6 +53,11 @@ output "health_alarm_arn" {
   value       = one(aws_cloudwatch_metric_alarm.health[*].arn)
 }
 
+output "rules_alarm_arn" {
+  description = "The alarm for rules that are not in place, when `rules_alarm_actions` is set and there are rules for it to watch."
+  value       = one(aws_cloudwatch_metric_alarm.rules[*].arn)
+}
+
 output "aliases" {
   description = "The other names the collector answers on (`aliases`)."
   value       = var.aliases

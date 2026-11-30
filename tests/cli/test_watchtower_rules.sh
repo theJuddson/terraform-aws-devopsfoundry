@@ -1,24 +1,27 @@
 # shellcheck shell=bash
 # The watchtower module's host script that installs changed alarm rules, run from its template.
 
-# rules_host <check_rules: on|off>: the script with its template filled in, its paths moved under $TMP, the
-# current rules "old" and SSM answering "new".
+# rules_host <check_rules: on|off> [rules_alarm: on|off]: the script with its template filled in, its paths
+# moved under $TMP, the current rules "old" and SSM answering "new".
 rules_host() {
   mkdir -p "$TMP/etc" "$TMP/sbin"
   echo old > "$TMP/etc/rules.yaml"
-  awk -v check="$1" '
+  awk -v check_rules="$1" -v rules_alarm="${2:-off}" '
+    BEGIN { value["check_rules"] = check_rules; value["rules_alarm"] = rules_alarm; keep = 1 }
     /^cat > \/usr\/local\/sbin\/watchtower-rules <</ { on = 1; next }
     on && /^EOF$/ { exit }
-    on && /^%\{ if check_rules ~\}$/ { block = 1; next }
-    on && /^%\{ endif ~\}$/ { block = 0; next }
-    on && !(block && check == "off")
+    on && /^%\{ if [a-z_]+ ~\}$/ { keep = (value[$3] == "on"); next }
+    on && /^%\{ else ~\}$/ { keep = !keep; next }
+    on && /^%\{ endif ~\}$/ { keep = 1; next }
+    on && keep
   ' "$REPO/modules/watchtower/user-data.sh.tftpl" |
     sed -e 's/[$]{region}/us-east-1/g' -e 's|[$]{rules_parameter}|/watchtower/demo/rules|g' \
+      -e 's/[$]{source}/demo-watchtower/g' \
       -e "s|/etc/watchtower|$TMP/etc|g" -e "s|/usr/local/bin/watchtower|$TMP/sbin/watchtower|g" > "$TMP/rules.sh"
   grep -q 'get-parameter' "$TMP/rules.sh" || fail "could not read the script from the template"
   ! grep -qE '%[{]|[$][{]' "$TMP/rules.sh" || fail "template left in the script: $(grep -E '%[{]|[$][{]' "$TMP/rules.sh")"
   echo new | gzip | base64 > "$TMP/parameter"
-  stub aws "cat '$TMP/parameter'"
+  stub aws "[[ \"\$1\" != cloudwatch ]] || exit 0; cat '$TMP/parameter'"
   stub systemctl 'exit 0'
   stub timeout 'shift; exec "$@"'
   stub sha256sum 'echo 0123456789abcdef'
@@ -106,4 +109,77 @@ t_without_check_rules_nothing_is_checked() {
   assert_rules new
   assert_not_called "^watchtower "
   assert_called "^systemctl restart watchtower.service"
+}
+
+assert_reported() {
+  assert_count "^aws cloudwatch put-metric-data" 1
+  assert_called "^aws cloudwatch put-metric-data --region us-east-1 --namespace Watchtower --metric-name RulesCurrent --dimensions Collector=demo-watchtower --value $1\$"
+}
+
+t_the_alarm_metric_is_1_when_new_rules_are_installed() {
+  rules_host on on
+  collector 'exit 0'
+  run_rules
+  [[ $code == 0 ]] || fail "exit $code: $out"
+  assert_rules new
+  assert_reported 1
+}
+
+t_the_alarm_metric_is_1_when_the_rules_are_unchanged() {
+  rules_host on on
+  echo new > "$TMP/etc/rules.yaml"
+  run_rules
+  [[ $code == 0 ]] || fail "exit $code: $out"
+  assert_reported 1
+}
+
+t_the_alarm_metric_is_0_when_rules_are_refused() {
+  rules_host on on
+  collector 'echo "rules refused" >&2; exit 1'
+  run_rules
+  [[ $code == 1 ]] || fail "exit $code, want 1"
+  assert_rules old
+  assert_reported 0
+}
+
+t_the_alarm_metric_is_0_when_the_parameter_cannot_be_read() {
+  rules_host on on
+  stub aws '[[ "$1" == cloudwatch ]] || { echo AccessDenied >&2; exit 254; }'
+  run_rules
+  [[ $code != 0 ]] || fail "exit 0 though the parameter could not be read"
+  assert_rules old
+  assert_reported 0
+}
+
+# A metric that can't be sent is missing data, which the alarm counts; it must not change what the script did.
+t_a_metric_that_cannot_be_sent_changes_nothing_else() {
+  local verdict
+  for verdict in 0 1; do
+    rules_host on on
+    stub aws "[[ \"\$1\" != cloudwatch ]] || exit 255; cat '$TMP/parameter'"
+    collector "exit $verdict"
+    run_rules
+    [[ $code == "$verdict" ]] || fail "check exited $verdict: script exit $code"
+    assert_contains "$out" "could not report"
+    [[ $verdict == 0 ]] && assert_rules new || assert_rules old
+  done
+}
+
+t_the_script_leaves_no_temp_file_with_or_without_the_alarm() {
+  local alarm
+  for alarm in on off; do
+    rules_host on "$alarm"
+    collector 'exit 1'
+    mkdir -p "$TMP/scratch"
+    stub mktemp "f='$TMP/scratch/new'; : > \"\$f\"; echo \"\$f\""
+    run_rules
+    [[ -z "$(ls -A "$TMP/scratch")" ]] || fail "alarm $alarm: left $(ls -A "$TMP/scratch")"
+  done
+}
+
+t_without_the_alarm_nothing_is_reported() {
+  rules_host on off
+  collector 'exit 1'
+  run_rules
+  assert_not_called "put-metric-data"
 }

@@ -26,7 +26,9 @@ locals {
   ]))
 
   health_check = length(var.health_alarm_actions) > 0 && !var.rules_in_user_data
-  region       = lookup(data.aws_region.current, "region", lookup(data.aws_region.current, "name", null))
+  # Only the rules timer reports the alarm's metric, and there is none without rules or with them in user data.
+  rules_alarm = length(var.rules_alarm_actions) > 0 && var.rules_yaml != "" && !var.rules_in_user_data
+  region      = lookup(data.aws_region.current, "region", lookup(data.aws_region.current, "name", null))
 
   user_data = var.rules_in_user_data ? templatefile("${path.module}/user-data-legacy.sh.tftpl", {
     release_url    = var.release_url
@@ -40,6 +42,7 @@ locals {
     release_sha256  = var.release_sha256
     rules_parameter = try(aws_ssm_parameter.rules[0].name, "")
     check_rules     = var.check_rules
+    rules_alarm     = local.rules_alarm
     region          = local.region
     flags           = local.flags
     collector_url   = local.url
@@ -72,9 +75,9 @@ resource "aws_ssm_parameter" "rules" {
 
 data "aws_iam_policy_document" "host" {
   dynamic "statement" {
-    for_each = local.health_check ? [1] : []
+    for_each = local.health_check || local.rules_alarm ? [1] : []
     content {
-      sid       = "PutTheHealthMetric"
+      sid       = "PutTheHealthMetric" # and the rules metric; a new sid would change existing policies
       actions   = ["cloudwatch:PutMetricData"]
       resources = ["*"] # PutMetricData takes no resource; the namespace condition limits it.
       condition {
@@ -125,7 +128,7 @@ module "host" {
   # A new release or settings replace the instance; the data volume is kept.
   # Rules don't (see aws_ssm_parameter.rules), unless rules_in_user_data.
   user_data_replace_on_change = true
-  inline_policy_jsons = (local.release_s3 == null && var.mail_from == null && !local.health_check ? {} :
+  inline_policy_jsons = (local.release_s3 == null && var.mail_from == null && !local.health_check && !local.rules_alarm ? {} :
   { "${var.name}-watchtower" = data.aws_iam_policy_document.host.json })
   tags = var.tags
 }
@@ -208,5 +211,27 @@ resource "aws_cloudwatch_metric_alarm" "health" {
   treat_missing_data  = "breaching"
   alarm_actions       = var.health_alarm_actions
   ok_actions          = var.health_alarm_actions
+  tags                = var.tags
+}
+
+# The host's rules timer puts 1 each minute the parameter's rules are in place,
+# else 0. The collector still runs on its earlier rules, so this can wait 10
+# minutes, which also gives a replaced instance time to boot. No data counts: a
+# timer that stopped or a script that hangs must not look like success.
+resource "aws_cloudwatch_metric_alarm" "rules" {
+  count               = local.rules_alarm ? 1 : 0
+  alarm_name          = "${var.name}-rules-not-current"
+  alarm_description   = "For 10 minutes, Watchtower collector ${var.hostname} has not reported that its current alarm rules are in place: the new rules were refused, the host could not read them, or it is not reporting. If the host is up, see journalctl -u watchtower-rules there."
+  namespace           = "Watchtower"
+  metric_name         = "RulesCurrent"
+  dimensions          = { Collector = var.name }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 10
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  alarm_actions       = var.rules_alarm_actions
+  ok_actions          = var.rules_alarm_actions
   tags                = var.tags
 }
