@@ -3,6 +3,16 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.28.0
+
+- `watchtower`: `check_rules` (off by default) has the host check changed rules with the collector before it
+  installs them and restarts it. The collector doesn't start on rules it refuses, so until now one bad rule took it
+  down. With it on, refused rules are not installed: the collector keeps running on the current ones, and
+  `watchtower-rules.service` fails with the reason every minute until they are fixed. The apply still succeeds, so
+  check the host after a rules change. It needs a Watchtower release with `--check-rules` (after v0.28.0); an older
+  one installs rules unchecked, as before. A new instance's first rules aren't checked. With rules set, turning it
+  on or off replaces the instance once. Without it nothing changes: upgrading plans no change.
+
 ## v1.27.0
 
 - `watchtower`: `aliases`, other names the collector answers on, such as its old name while it moves to a new

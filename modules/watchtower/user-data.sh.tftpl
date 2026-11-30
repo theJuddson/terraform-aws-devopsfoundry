@@ -88,6 +88,23 @@ trap 'rm -f "$new"' EXIT
 aws ssm get-parameter --region "${region}" --name "${rules_parameter}" \
   --query Parameter.Value --output text | base64 -d | gunzip > "$new"
 cmp -s "$new" /etc/watchtower/rules.yaml && exit 0
+%{ if check_rules ~}
+# The collector doesn't start on rules it refuses, so ask it first and keep the
+# current rules if it says no. Nothing to ask at first boot, before the install.
+# A release without --check-rules says the flag isn't defined and exits 2; a
+# crash exits 2 as well, so it takes both to install unchecked.
+if [ -x /usr/local/bin/watchtower ]; then
+  status=0
+  out=$(timeout 30 /usr/local/bin/watchtower --check-rules "$new" 2>&1) || status=$?
+  if [ "$status" -eq 2 ] && [[ "$out" == *"flag provided but not defined: -check-rules"* ]]; then
+    echo "this Watchtower release cannot check rules; installing them unchecked"
+  elif [ "$status" -ne 0 ]; then
+    echo "$out" >&2
+    echo "new watchtower rules not installed (the check exited $status); keeping the current ones" >&2
+    exit 1
+  fi
+fi
+%{ endif ~}
 install -m 0644 "$new" /etc/watchtower/rules.yaml
 echo "watchtower rules changed: $(sha256sum < /etc/watchtower/rules.yaml | cut -c1-12)"
 if systemctl is-enabled --quiet watchtower.service; then systemctl restart watchtower.service; fi

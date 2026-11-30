@@ -39,6 +39,7 @@ locals {
     release_url     = var.release_url
     release_sha256  = var.release_sha256
     rules_parameter = try(aws_ssm_parameter.rules[0].name, "")
+    check_rules     = var.check_rules
     region          = local.region
     flags           = local.flags
     collector_url   = local.url
