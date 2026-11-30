@@ -55,6 +55,22 @@ volume, including one an instance before v1.25.0 wrote.
 apply and never replaces the instance. The timer's log is `journalctl -u watchtower-rules`. Going from no rules to
 some, or back, changes the collector's flags, so that does replace the instance.
 
+The collector doesn't start on rules it refuses, and Terraform only checks that they are YAML of a size that fits.
+With `check_rules = true`, the host first checks changed rules with `watchtower --check-rules` (Watchtower releases
+after v0.28.0):
+
+- **Accepted:** they are installed and the collector restarts, as without it.
+- **Refused, or the check crashes or takes over 30 seconds:** the collector keeps running on the current rules.
+  `watchtower-rules.service` fails, and its log gives the reason every minute until the rules are fixed. **The apply
+  has already succeeded by then,** so after a rules change look for `watchtower rules changed` in
+  `journalctl -u watchtower-rules`.
+- **A release that can't check:** it says so in the log and installs them unchecked.
+
+A new instance has no earlier rules to keep, so its first rules are installed unchecked, and the collector doesn't
+start if it refuses them. That includes the replacement for a release or module change, so check the rules before
+you apply one. With rules set, turning `check_rules` on or off replaces the instance once. Turn it on together
+with a release upgrade to have one replacement, not two.
+
 `rules_in_user_data = true` keeps the pre-v1.25.0 user data, for an upgrade that must plan no change.
 
 ## Health alarm
@@ -142,6 +158,7 @@ Browsers won't trust the staging certificate.
 | acme\_email | Contact address given to Let's Encrypt (optional). | `string` | `""` | no |
 | aliases | Other names the collector answers on, such as its old name while it moves to a new `hostname`. Each gets a certificate and, with `zone_id`, an A record; agents and API clients keep working there, and a browser opening a page there is sent to `hostname`. Needs a Watchtower release with `--acme-alias`. To move to a new name without the old record ever being deleted: set the new `hostname` and put the old name here in one change, and before applying it run `terraform state mv` from `aws_route53_record.this[0]` to `aws_route53_record.alias["<old name>"]` (under the module's address). A `moved` block can't do this, since `this[0]` stays declared for the new name. | `list(string)` | `[]` | no |
 | ami\_ssm\_parameter | Public SSM parameter holding the AMI. Amazon Linux 2023 is what the user data is written for. | `string` | `"/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"` | no |
+| check\_rules | Has the host check changed rules with the collector (`watchtower --check-rules`, releases after v0.28.0) before installing them and restarting it. Refused rules are not installed: the collector keeps running on the current ones, and `watchtower-rules.service` fails every minute until the rules are fixed. The apply still succeeds, so check the host after a rules change. An older release installs rules unchecked. With rules set, turning this on or off changes user data, so it replaces the instance once. Ignored with `rules_in_user_data`. | `bool` | `false` | no |
 | data\_volume\_size\_gib | Data volume for the TSDB, its rollups and the auth database. It outlives the instance. | `number` | `40` | no |
 | extra\_flags | More collector flags, each one word such as "--orgs" or "--org-max-sources=100". They go on the collector's command line as given. | `list(string)` | `[]` | no |
 | health\_alarm\_actions | SNS topic ARNs to notify when the collector stops answering `/healthz` for 5 minutes, and when it recovers. Non-empty turns on a per-minute health metric from the host and a CloudWatch alarm on it (both billed). Turning it on or off changes user data, so it replaces the instance once. Ignored with `rules_in_user_data`. | `list(string)` | `[]` | no |

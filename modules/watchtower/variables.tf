@@ -65,6 +65,12 @@ variable "rules_yaml" {
   }
 }
 
+variable "check_rules" {
+  description = "Has the host check changed rules with the collector (`watchtower --check-rules`, releases after v0.28.0) before installing them and restarting it. Refused rules are not installed: the collector keeps running on the current ones, and `watchtower-rules.service` fails every minute until the rules are fixed. The apply still succeeds, so check the host after a rules change. An older release installs rules unchecked. With rules set, turning this on or off changes user data, so it replaces the instance once. Ignored with `rules_in_user_data`."
+  type        = bool
+  default     = false
+}
+
 variable "health_alarm_actions" {
   description = "SNS topic ARNs to notify when the collector stops answering `/healthz` for 5 minutes, and when it recovers. Non-empty turns on a per-minute health metric from the host and a CloudWatch alarm on it (both billed). Turning it on or off changes user data, so it replaces the instance once. Ignored with `rules_in_user_data`."
   type        = list(string)

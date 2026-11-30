@@ -199,6 +199,34 @@ run "rules_reach_the_host_through_ssm_not_user_data" {
   }
 }
 
+run "rules_are_not_checked_by_default" {
+  command = plan
+
+  variables {
+    rules_yaml = "rules: []\n"
+  }
+
+  assert {
+    condition     = !strcontains(local.user_data, "check-rules")
+    error_message = "Without check_rules the user data is as before, so upgrading replaces nothing."
+  }
+}
+
+# tests/cli/test_watchtower_rules.sh runs the script itself.
+run "check_rules_asks_the_collector_before_installing" {
+  command = plan
+
+  variables {
+    rules_yaml  = "rules: []\n"
+    check_rules = true
+  }
+
+  assert {
+    condition     = can(regex("(?s)--check-rules \"\\$new\".*keeping the current ones.*install -m 0644 \"\\$new\" /etc/watchtower/rules.yaml", local.user_data))
+    error_message = "The check comes before the new rules are installed."
+  }
+}
+
 run "the_kept_volume_belongs_to_the_same_ids_on_every_instance" {
   command = plan
 
