@@ -3,6 +3,14 @@
 All notable changes. Versions are git tags; pin modules with `?ref=<tag>`. v1.2.0 is the first public release;
 the earlier versions below were private and their tags are not in this repository.
 
+## v1.30.0
+
+- New `cost-read` module: read-only access to an account's costs, as an IAM policy document for the role of an app
+  that shows spend. It allows `ce:GetCostAndUsage`, and `ce:GetCostForecast` and `ce:GetDimensionValues` only when
+  asked (`forecast`, `dimension_values`). It creates nothing: give `policy_json` to the role, for example
+  `ec2-host`'s `inline_policy_jsons`. Nothing it allows can change a budget, a tag, a commitment or a bill. No other
+  module changes, so upgrading plans no change.
+
 ## v1.29.0
 
 - `watchtower`: `rules_alarm_actions` (SNS topic ARNs, off by default) tells you when the host isn't running the rules
