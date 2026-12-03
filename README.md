@@ -42,7 +42,7 @@ Each module's README lists its inputs and outputs, and the building blocks have 
 | [task-runner](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/task-runner) | Fargate and Fargate Spot cluster for one-off `RunTask` jobs, with roles, logs and a controller policy |
 | [ecr-repository](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/ecr-repository) | ECR repository with scan on push and a lifecycle policy |
 | [ec2-host](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/ec2-host) | SSM-only EC2 instance with a data volume that survives replacement, and scheduled snapshots |
-| [watchtower](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/watchtower) | A [Watchtower](https://github.com/theJuddson/DevOpsWatchtower) monitoring collector: 443 only, its own Let's Encrypt certificate, SES mail through its role, data that survives replacement |
+| [watchtower](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/watchtower) | A [Watchtower](https://github.com/theJuddson/Watchtower) monitoring collector: 443 only, its own Let's Encrypt certificate, SES mail through its role, data that survives replacement |
 | [watchtower-agent](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/watchtower-agent) | User data and IAM policy that install and enroll the Watchtower agent on your hosts (Amazon Linux or Ubuntu) |
 | [budget-alarm](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/budget-alarm) | Monthly AWS Budgets alarm to email or SNS |
 | [organization](https://github.com/theJuddson/terraform-aws-devopsfoundry/tree/main/modules/organization) | An AWS Organization and member accounts, one per venture that needs its own boundary |
@@ -390,7 +390,7 @@ An image built with uncommitted changes to tracked files is tagged
 
 #### Deployment windows (Watchtower)
 
-With a [Watchtower](https://github.com/theJuddson/DevOpsWatchtower) collector (the `watchtower` module),
+With a [Watchtower](https://github.com/theJuddson/Watchtower) collector (the `watchtower` module),
 `deploy-app`, `deploy` and `rotate-secret` open a deployment window around each run, so Watchtower holds the
 target's alerts while it changes and learns how long its deploys take. It is optional: without `WATCHTOWER_URL`
 nothing changes and no request is made. Set it in the checkout's `.env`, or per app or site in `app.env` /
