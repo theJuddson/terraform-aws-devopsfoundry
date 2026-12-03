@@ -152,7 +152,7 @@ the earlier versions below were private and their tags are not in this repositor
 
 ## v1.19.0
 
-- `watchtower`: a [Watchtower](https://github.com/theJuddson/DevOpsWatchtower) collector, the self-hosted
+- `watchtower`: a [Watchtower](https://github.com/theJuddson/Watchtower) collector, the self-hosted
   monitoring server for hosts, containers, Fargate tasks and app pushes. One `ec2-host` (`t4g.micro`, about $12 a
   month) with 443 open and nothing else, an Elastic IP and an optional A record, and a 40 GiB data volume at
   `/var/lib/watchtower` that survives the instance and is snapshotted daily. The user data fetches the release
